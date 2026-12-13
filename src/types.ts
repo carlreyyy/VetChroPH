@@ -102,7 +102,14 @@ export interface Settings {
 /** Money the clinic spends. Needed for the profit and loss statement. */
 export type ExpenseCategory = 'Medicines and vaccines' | 'Supplies' | 'Salaries' | 'Rent' | 'Utilities' | 'Equipment' | 'Marketing' | 'Other';
 export interface Expense { id: string; date: string; category: ExpenseCategory; amount: number; note: string; by: string }
+/** Clinic stock: medicines, vaccines, supplies and food. `reorder` is the quantity at or below which an item counts as low. */
+export type StockCategory = 'Vaccine' | 'Medicine' | 'Supply' | 'Food';
+export interface InventoryItem { id: string; name: string; category: StockCategory; unit: string; qty: number; reorder: number; cost: number; updated: string }
+/** One change to the stock of an item: positive when stock comes in, negative when it is used or removed. */
+export interface StockMove { id: string; itemId: string; date: string; change: number; note: string; by: string }
 export interface DB {
+  /** Missing in sessions saved before Inventory existed. */
+  inventory?: InventoryItem[]; stockLog?: StockMove[];
   /** Missing in sessions saved before Statistics existed. */
   expenses?: Expense[];
   clinic: Clinic; settings: Settings; users: User[]; owners: Owner[]; pets: Pet[]; visits: Visit[]; notes: ProgressNote[];

@@ -1,24 +1,23 @@
-// Administrator statistics (DESIGN.md §10): profit and loss, revenue, receivables, visits, care follow-ups, payments, staff.
-// Cash basis. Everything is derived from existing records, except expenses, which the administrator records here.
+// Administrator statistics: payments and sales, receivables, inventory, visits, care follow-ups, online payments, staff.
+// Cash basis. Everything is derived from existing records. Accounting (expenses, profit and loss) is outside this system.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Icon } from '../components/Icon';
-import { Avatar, Btn, Chips, Field, Group, Pill, Row, Screen, Section, T } from '../components/ui';
+import { Avatar, Btn, Chips, Group, Pill, Row, Screen, Section, T } from '../components/ui';
 import { CollectionBars, LedgerRow } from '../components/care';
-import { Sheet, useConfirm } from '../components/overlays';
+import { Sheet } from '../components/overlays';
 import { Cols, useBP } from '../components/responsive';
 import { useDueList } from './clinic';
+import { inventorySummary, stockState } from './inventory';
 import { useApp } from '../store/AppStore';
 import { useNav } from '../navigation/nav';
 import { colors, type, DISPLAY } from '../theme';
-import type { DB, Expense, ExpenseCategory, PayMethod } from '../types';
+import type { DB, PayMethod } from '../types';
 import { D, DOW, DOWL, MON, billBalance, billPaid, billState, billTotal, diff, fmtD, isOwing, money, parseD, ymd } from '../utils/format';
 
 type Period = 'today' | 'week' | 'month' | 'last' | 'year';
 const PERIODS: [Period, string][] = [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['year', 'This year']];
-const CATEGORIES: ExpenseCategory[] = ['Medicines and vaccines', 'Supplies', 'Salaries', 'Rent', 'Utilities', 'Equipment', 'Marketing', 'Other'];
-const COST_OF_GOODS: ExpenseCategory[] = ['Medicines and vaccines', 'Supplies'];
 
 interface Range { from: string; to: string; label: string; days: number }
 const addDays = (s: string, n: number) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
@@ -36,20 +35,15 @@ function rangesOf(p: Period): { now: Range; prev: Range } {
 }
 const within = (r: Range) => (d: string) => d >= r.from && d <= r.to;
 
-/** The profit and loss statement for one period. */
-function pnl(db: DB, r: Range) {
+/** Payments received in one period, after refunds and gateway fees. */
+function sales(db: DB, r: Range) {
   const inR = within(r);
   const pays = db.bills.flatMap(b => b.payments).filter(p => inR(p.date));
   const received = pays.filter(p => p.status === 'confirmed' || p.status === 'refunded');
   const gross = received.reduce((s, p) => s + p.amount, 0);
   const refunds = pays.filter(p => p.status === 'refunded').reduce((s, p) => s + p.amount, 0);
   const fees = received.reduce((s, p) => s + (p.fee || 0), 0);
-  const net = gross - refunds - fees;
-  const exp = (db.expenses || []).filter(e => inR(e.date));
-  const spend = (cats: ExpenseCategory[]) => exp.filter(e => cats.includes(e.category)).reduce((s, e) => s + e.amount, 0);
-  const cogs = spend(COST_OF_GOODS); const opex = exp.reduce((s, e) => s + e.amount, 0) - cogs;
-  const gp = net - cogs; const profit = gp - opex;
-  return { gross, refunds, fees, net, cogs, gp, opex, profit, exp, margin: net > 0 ? gp / net : 0, netMargin: net > 0 ? profit / net : 0 };
+  return { gross, refunds, fees, net: gross - refunds - fees };
 }
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
@@ -104,7 +98,8 @@ function Delta({ now, prev, goodUp = true }: { now: number; prev: number; goodUp
 function Spark({ values, color }: { values: number[]; color: string }) {
   const w = 80, h = 24; const max = Math.max(...values, 1), min = Math.min(...values, 0); const span = max - min || 1;
   const pts = values.map((v, i) => `${values.length > 1 ? (i / (values.length - 1)) * w : w / 2},${h - 2 - ((v - min) / span) * (h - 4)}`).join(' ');
-  return <Svg width={w} height={h} accessible={false}><Polyline points={pts} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></Svg>;
+  return <Svg width={w} height={h}><Polyline 
+  points={pts} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></Svg>;
 }
 
 /** Several lines on one chart, with a legend that carries the latest value so colour is never the only cue. */
@@ -182,22 +177,17 @@ function Line({ label, value, bold, minus, tone, note }: { label: string; value:
 }
 
 export function Statistics() {
-  const nav = useNav(); const { db, act } = useApp(); const due = useDueList(); const { mobile } = useBP(); const confirm = useConfirm();
+  const nav = useNav(); const { db } = useApp(); const due = useDueList(); const { mobile } = useBP();
   const [period, setPeriod] = useState<Period>('month');
-  const [sheet, setSheet] = useState(false);
-  const [form, setForm] = useState<{ category: ExpenseCategory; amount: string; note: string; date: string }>({ category: 'Supplies', amount: '', note: '', date: D(0) });
-  const [err, setErr] = useState<Record<string, string>>({});
   const [help, setHelp] = useState(false);
   const [info, setInfo] = useState<{ t: string; m: string } | null>(null);
   const showInfo = (t: string, m: string) => setInfo({ t, m });
   const { now, prev } = rangesOf(period); const inR = within(now);
-  const cur = pnl(db, now), old = pnl(db, prev);
-  const loss = cur.profit < 0;
+  const cur = sales(db, now), old = sales(db, prev);
+  const inv = inventorySummary(db);
 
-  const bars = buckets(now).map(b => ({ ...b, v: pnl(db, { from: b.from, to: b.to, label: '', days: 1 }), visits: db.appts.filter(a => a.status === 'completed' && a.date >= b.from && a.date <= b.to).length }));
-  const moneyOut = cur.cogs + cur.opex, moneyOutOld = old.cogs + old.opex;
+  const bars = buckets(now).map(b => ({ ...b, v: sales(db, { from: b.from, to: b.to, label: '', days: 1 }), visits: db.appts.filter(a => a.status === 'completed' && a.date >= b.from && a.date <= b.to).length }));
   const unit = now.days <= 7 ? 'day' : now.days > 62 ? 'month' : 'week';
-  const profitTone = loss ? colors.bad : colors.ok;
 
   // Revenue breakdowns.
   const bills = db.bills.filter(b => inR(b.date));
@@ -221,8 +211,7 @@ export function Statistics() {
   const owing = db.bills.filter(b => isOwing(billState(b)));
   const age = (lo: number, hi: number) => owing.filter(b => { const d = -diff(b.date); return d >= lo && d <= hi; }).reduce((s, b) => s + billBalance(b), 0);
   const outstanding = owing.reduce((s, b) => s + billBalance(b), 0);
-  const summary = cur.net === 0 && moneyOut === 0 ? `No money in or out yet for ${now.label}.`
-    : `You earned ${money(cur.net)} and spent ${money(moneyOut)}, so you ${loss ? `lost ${money(Math.abs(cur.profit))}` : `kept ${money(cur.profit)}`}.`;
+  const summary = `You received ${money(cur.net)} from ${paidBills.length} fully paid ${paidBills.length === 1 ? 'bill' : 'bills'} in ${now.label}. ${money(outstanding)} is still unpaid. ${inv.low.length + inv.out.length} ${inv.low.length + inv.out.length === 1 ? 'item is' : 'items are'} low or out of stock.`;
 
   // Visits.
   const appts = db.appts.filter(a => inR(a.date) && diff(a.date) <= 0);
@@ -240,38 +229,28 @@ export function Statistics() {
   const vax = [...due.overdue, ...due.soon].filter(x => x.f.kind !== 'Recheck');
   const staff = db.users.filter(u => u.role === 'staff' && u.status === 'active');
 
-  const catSpend = CATEGORIES.map(c => ({ label: c, value: cur.exp.filter(e => e.category === c).reduce((s, e) => s + e.amount, 0) })).sort((a, b) => b.value - a.value);
-
-  const openForm = () => { setErr({}); setForm({ category: 'Supplies', amount: '', note: '', date: D(0) }); setSheet(true); };
-  const save = () => {
-    const e: Record<string, string> = {};
-    if (!(Number(form.amount) > 0)) e.amount = 'Enter the amount';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || Number.isNaN(parseD(form.date).getTime())) e.date = 'Use the format YYYY-MM-DD';
-    else if (form.date > D(0)) e.date = 'The date cannot be in the future';
-    if (Object.keys(e).length) return setErr(e);
-    act.addExpense({ category: form.category, amount: Math.round(Number(form.amount) * 100) / 100, note: form.note.trim(), date: form.date }); setSheet(false);
-  };
-  const remove = (e: Expense) => confirm({ title: 'Remove this expense?', body: `${money(e.amount)} for ${e.category.toLowerCase()} on ${fmtD(e.date)} will be taken out of the profit and loss.`, ok: 'Remove', tone: 'bad', icon: 'trash', onOk: () => act.removeExpense(e.id) });
-
   return (
-    <Screen title="Statistics" back={false} big tabbed sub="Profit and loss, revenue, receivables, visits and care follow-ups."
-      right={<View style={{ flexDirection: 'row', gap: 8 }}><Btn label="How to read this" icon="info" kind="line" small onPress={() => setHelp(true)} /><Btn label="Add expense" icon="plus" small onPress={openForm} /></View>}>
+    <Screen title="Statistics" back={false} big tabbed sub="Payments and sales, receivables, inventory, visits and care follow-ups."
+      right={<View style={{ flexDirection: 'row', gap: 8 }}><Btn label="How to read this" icon="info" kind="line" small onPress={() => setHelp(true)} /><Btn label="Inventory" icon="box" small onPress={() => nav.navigate('Inventory')} /></View>}>
       <Chips options={PERIODS} value={period} onChange={setPeriod} />
 
       <View style={st.panel} accessibilityLabel="At a glance">
         <Text style={st.h2} accessibilityRole="header">At a glance, {now.label}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
           {([
-            { k: 'in', label: 'Money in', value: cur.net, prev: old.net, series: bars.map(b => b.v.net), tone: colors.ink, goodUp: true, meaning: 'Payments received, after refunds and gateway fees.' },
-            { k: 'out', label: 'Money out', value: moneyOut, prev: moneyOutOld, series: bars.map(b => b.v.cogs + b.v.opex), tone: colors.ink, goodUp: false, meaning: 'Everything recorded as an expense: supplies, salaries, rent and so on.' },
-            { k: 'profit', label: loss ? 'Loss' : 'Profit', value: cur.profit, prev: old.profit, series: bars.map(b => b.v.profit), tone: profitTone, goodUp: true, meaning: 'Money in minus money out. Negative means you spent more than you received.' },
-            { k: 'unpaid', label: 'Unpaid', value: outstanding, prev: 0, series: [] as number[], tone: outstanding ? colors.warn : colors.ink, goodUp: false, meaning: 'What customers still owe on open bills, as of today.' },
+            { k: 'in', label: 'Payments received', value: cur.net, prev: old.net, series: bars.map(b => b.v.net), tone: colors.ink, goodUp: true, money: true, meaning: 'Payments received, after refunds and gateway fees.' },
+            { k: 'paid', label: 'Bills fully paid', value: paidBills.length, prev: 0, series: [] as number[], tone: colors.ink, goodUp: true, money: false, meaning: 'Bills paid in full in this period, online or in cash.' },
+            { k: 'unpaid', label: 'Unpaid', value: outstanding, prev: 0, series: [] as number[], tone: outstanding ? colors.warn : colors.ink, goodUp: false, money: true, meaning: 'What customers still owe on open bills, as of today.' },
+            { k: 'stock', label: 'Low stock', value: inv.low.length + inv.out.length, prev: 0, series: [] as number[], tone: inv.low.length + inv.out.length ? colors.warn : colors.ink, goodUp: false, money: false, meaning: 'Inventory items at or below their reorder level, including items that are out of stock.' },
           ] as const).map(c => (
-            <View key={c.k} style={{ gap: 4, minWidth: mobile ? '42%' : 150, flexGrow: 1 }} accessible accessibilityLabel={`${c.label}: ${c.value < 0 ? 'minus ' : ''}${money(Math.abs(c.value))}`}>
+            <View key={c.k} style={{ gap: 4, minWidth: mobile ? '42%' : 150, flexGrow: 1 }} accessible accessibilityLabel={`${c.label}: ${c.money ? money(c.value) : c.value}`}>
               <Term text={c.label} meaning={c.meaning} onInfo={showInfo} />
-              <Text style={[st.big, { fontSize: mobile ? 30 : 38, lineHeight: mobile ? 34 : 42, color: c.tone }]}>{c.value < 0 ? '−' : ''}{money(Math.abs(c.value))}</Text>
-              {c.k === 'unpaid' ? <Text style={type.small}>{owing.length} open {owing.length === 1 ? 'bill' : 'bills'}</Text> : <Delta now={c.value} prev={c.prev} goodUp={c.goodUp} />}
-              {c.series.length > 1 && <Spark values={c.series} color={c.tone === colors.ink ? colors.blue : c.tone} />}
+              <Text style={[st.big, { fontSize: mobile ? 30 : 38, lineHeight: mobile ? 34 : 42, color: c.tone }]}>{c.money ? money(c.value) : c.value}</Text>
+              {c.k === 'unpaid' ? <Text style={type.small}>{owing.length} open {owing.length === 1 ? 'bill' : 'bills'}</Text>
+                : c.k === 'stock' ? <Text style={type.small}>of {inv.items.length} items</Text>
+                : c.k === 'paid' ? <Text style={type.small}>average bill {money(avgBill)}</Text>
+                : <Delta now={c.value} prev={c.prev} goodUp={c.goodUp} />}
+              {c.series.length > 1 && <Spark values={c.series} color={colors.blue} />}
             </View>
           ))}
         </View>
@@ -279,13 +258,12 @@ export function Statistics() {
       </View>
 
       <View style={st.panel}>
-        <Text style={st.h2} accessibilityRole="header">Money in and out over time</Text>
+        <Text style={st.h2} accessibilityRole="header">Payments received over time</Text>
         <TrendLines labels={bars.map(b => b.label)} series={[
-          { name: 'Money in', color: colors.accent, values: bars.map(b => b.v.net) },
-          { name: 'Money out', color: colors.warn, values: bars.map(b => b.v.cogs + b.v.opex), dash: '5 4' },
-          { name: loss ? 'Loss' : 'Profit', color: colors.ok, values: bars.map(b => b.v.profit) },
+          { name: 'Payments received', color: colors.accent, values: bars.map(b => b.v.net) },
+          { name: 'Visits completed', color: colors.accentDeep, values: bars.map(b => b.visits), format: n => String(n), dash: '5 4' },
         ]} />
-        <Text style={type.small}>Each point is one {unit}. {change(cur.profit, old.profit)}.</Text>
+        <Text style={type.small}>Each point is one {unit}. {change(cur.net, old.net)}.</Text>
       </View>
 
       <View style={st.panel}>
@@ -300,32 +278,20 @@ export function Statistics() {
         <Text style={type.small}>Money received each {unit}, after refunds and gateway fees.</Text>
       </View>
 
-      <Cols ratio={[1.2, 1]} stackBelow="desktop" gap={40}>
-        <Section title="Profit and loss" sub={`${summary} Counted when money actually arrives.`}>
-          <View>
-            <Line label="Money received" value={cur.gross} note="Confirmed payments" />
-            <Line label="Refunds" value={cur.refunds} minus />
-            <Line label="Payment fees" value={cur.fees} minus note="Charged by the online payment provider" />
-            <Line label="Money kept after fees" value={cur.net} bold />
-            <Line label="Medicines and supplies used" value={cur.cogs} minus note="Medicines, vaccines and supplies" />
-            <Line label="Left after medicines and supplies" value={cur.gp} bold note={`${money(Math.round(cur.margin * 100))} left of every ₱100 earned`} />
-            <Line label="Running costs" value={cur.opex} minus note="Salaries, rent, utilities, equipment, marketing, other" />
-            <Line label={loss ? 'Loss' : 'Profit'} value={cur.profit} bold tone={profitTone} note={`${money(Math.round(cur.netMargin * 100))} profit per ₱100 earned`} />
-          </View>
-        </Section>
-        <Section title="Where the money went" sub={`${money(moneyOut)} spent. ${catSpend[0]?.value ? `Most went to ${catSpend[0].label.toLowerCase()} (${money(catSpend[0].value)}).` : ''}`}>
-          <HBars rows={catSpend} />
+      <Cols ratio={[1, 1]} stackBelow="desktop" gap={40}>
+        <View style={{ gap: 4 }}>
+          <Text style={st.h2} accessibilityRole="header">Inventory</Text>
+          <LedgerRow n={inv.items.length} label="items tracked" icon="box" onPress={() => nav.navigate('Inventory')} />
+          <LedgerRow alert n={inv.low.length} label={inv.low.length === 1 ? 'item low on stock' : 'items low on stock'} icon="alert" onPress={() => nav.navigate('Inventory')} />
+          <LedgerRow alert n={inv.out.length} label={inv.out.length === 1 ? 'item out of stock' : 'items out of stock'} icon="alert" onPress={() => nav.navigate('Inventory')} />
+          <LedgerRow n={money(inv.value)} label="worth of stock at cost" icon="banknote" />
+        </View>
+        <Section title="Needs restocking" sub={inv.low.length + inv.out.length ? 'Items at or below their reorder level.' : 'Every item is above its reorder level.'}>
+          <Group>{inv.items.filter(i => stockState(i) !== 'ok').slice(0, 5).map(i => (
+            <Row key={i.id} icon="box" title={i.name} sub={`${i.qty} ${i.unit} left · reorder at ${i.reorder}`} right={<Pill text={stockState(i) === 'out' ? 'Out of stock' : 'Low stock'} tone={stockState(i) === 'out' ? 'bad' : 'warn'} />} onPress={() => nav.navigate('Inventory')} />
+          ))}</Group>
         </Section>
       </Cols>
-
-      <Section title="Expenses" sub={`${cur.exp.length} recorded in ${now.label}`} action="Add expense" onAction={openForm}>
-        {cur.exp.length === 0 ? <T.Small>No expenses recorded in this period. Add rent, salaries and supplies so the profit is accurate.</T.Small> : (
-          <Group>{cur.exp.slice(0, 10).map(e => (
-            <Row key={e.id} icon="receipt" title={`${e.category}, ${money(e.amount)}`} sub={`${fmtD(e.date)}${e.note ? ` · ${e.note}` : ''} · ${e.by}`} subLines={2}
-              right={<Btn label="Remove" kind="line" small onPress={() => remove(e)} />} />
-          ))}</Group>
-        )}
-      </Section>
 
       <Cols ratio={[1, 1]} stackBelow="desktop" gap={40}>
         <Section title="Revenue by service" sub={ranked(byService)[0] ? `${ranked(byService)[0].label} brought in the most: ${money(ranked(byService)[0].value)}.` : 'No paid services yet.'}><HBars rows={ranked(byService).slice(0, 6)} /></Section>
@@ -389,22 +355,15 @@ export function Statistics() {
 
       <Sheet visible={help} onClose={() => setHelp(false)} title="How to read this" footer={<Btn label="Got it" onPress={() => setHelp(false)} style={{ flex: 1 }} />}>
         <Text style={type.body}>Pick a period at the top. Every number covers that period, and the ▲ ▼ arrows compare it with the period of the same length just before.</Text>
-        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Money in</Text> is what the clinic received, after refunds and payment fees.</Text>
-        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Money out</Text> is every expense you have recorded. Add expenses so the profit is right.</Text>
-        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Profit</Text> is money in minus money out. If it is negative it shows as a loss.</Text>
-        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Unpaid</Text> is what customers still owe, as of today. It is not counted as money in until it is paid.</Text>
-        <Text style={type.body}>Green means good news and red means attention. Every chart has the numbers beside it, so you never need to rely on colour.</Text>
+        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Payments received</Text> is what the clinic received, after refunds and payment fees.</Text>
+        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Unpaid</Text> is what customers still owe, as of today. It is not counted as received until it is paid.</Text>
+        <Text style={type.body}><Text style={{ fontWeight: '700' }}>Low stock</Text> counts inventory items at or below their reorder level.</Text>
+        <Text style={type.body}>Expenses and profit and loss belong to the clinic's accounting, so they are not shown here. Every chart has the numbers beside it, so you never need to rely on colour.</Text>
       </Sheet>
       <Sheet visible={!!info} onClose={() => setInfo(null)} title={info?.t || ''} footer={<Btn label="Close" onPress={() => setInfo(null)} style={{ flex: 1 }} />}>
         <Text style={type.body}>{info?.m}</Text>
       </Sheet>
 
-      <Sheet visible={sheet} onClose={() => setSheet(false)} title="Add expense" footer={<><Btn label="Cancel" kind="line" onPress={() => setSheet(false)} style={{ flex: 1 }} /><Btn label="Save expense" onPress={save} style={{ flex: 1 }} /></>}>
-        <Chips options={CATEGORIES.map(c => [c, c] as [ExpenseCategory, string])} value={form.category} onChange={c => setForm({ ...form, category: c })} />
-        <Field label="Amount (₱)" keyboardType="decimal-pad" value={form.amount} onChangeText={v => setForm({ ...form, amount: v.replace(/[^0-9.]/g, '') })} error={err.amount} placeholder="0.00" />
-        <Field label="Date" value={form.date} onChangeText={v => setForm({ ...form, date: v })} error={err.date} hint="YYYY-MM-DD" />
-        <Field label="Note (optional)" value={form.note} onChangeText={v => setForm({ ...form, note: v })} placeholder="What was it for?" />
-      </Sheet>
     </Screen>
   );
 }
