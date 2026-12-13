@@ -1,6 +1,6 @@
 // Sample records for the prototype. Every date is relative to the day the app is opened.
 // Replace seedDB() with API calls when the backend is ready.
-import type { Appt, Bill, DB, Expense, FollowUp, NotifPrefs, OnlineMethod, Payment, Visit } from '../types';
+import type { Appt, Bill, DB, Expense, FollowUp, InventoryItem, NotifPrefs, OnlineMethod, Payment, Visit } from '../types';
 import { D, parseD } from '../utils/format';
 import { feeFor } from '../services/paymentService';
 
@@ -249,6 +249,22 @@ export function seedDB(): DB {
     [-110, 'Rent', 8000, 'Clinic space'], [-140, 'Rent', 8000, 'Clinic space'], [-150, 'Medicines and vaccines', 3800, 'Vaccine restock'],
   ];
   db.expenses = EXP.map(([d, category, amount, note], i) => ({ id: `x${i + 1}`, date: D(d), category, amount, note, by: VET }));
+
+  // Clinic stock for the Inventory screen.
+  const INV: [string, InventoryItem['category'], string, number, number, number][] = [
+    ['Anti-rabies vaccine', 'Vaccine', 'vials', 18, 10, 180], ['5-in-1 vaccine', 'Vaccine', 'vials', 4, 8, 320], ['4-in-1 vaccine', 'Vaccine', 'vials', 12, 6, 290],
+    ['Dewormer tablets', 'Medicine', 'tablets', 60, 30, 12], ['Amoxicillin 250 mg', 'Medicine', 'tablets', 85, 40, 9], ['Metronidazole 250 mg', 'Medicine', 'tablets', 0, 40, 7],
+    ['Flea and tick drops', 'Medicine', 'pipettes', 15, 10, 220], ['Disposable syringes 3 ml', 'Supply', 'pcs', 140, 100, 6], ['Exam gloves', 'Supply', 'boxes', 3, 4, 280],
+    ['Gauze pads', 'Supply', 'packs', 22, 10, 45], ['Antiseptic solution', 'Supply', 'bottles', 6, 3, 160], ['Kidney care diet', 'Food', 'cans', 24, 12, 95],
+  ];
+  db.inventory = INV.map(([name, category, unit, qty, reorder, cost], i) => ({ id: `i${i + 1}`, name, category, unit, qty, reorder, cost, updated: D(-(i % 6)) }));
+  db.stockLog = [
+    { id: 'k1', itemId: 'i1', date: D(-1), change: -2, note: 'Used for vaccinations', by: 'Lea Ramirez' },
+    { id: 'k2', itemId: 'i8', date: D(-2), change: 50, note: 'Restock delivery', by: VET },
+    { id: 'k3', itemId: 'i2', date: D(-3), change: -3, note: 'Used for vaccinations', by: 'Marco Pacaña' },
+    { id: 'k4', itemId: 'i9', date: D(-4), change: -1, note: 'Opened a new box', by: 'Lea Ramirez' },
+    { id: 'k5', itemId: 'i6', date: D(-5), change: -10, note: 'Used for treatments', by: 'Marco Pacaña' },
+  ];
 
   db.activity = [
     { id: 'l10', at: hoursAgo(26), who: 'System (PayMongo)', text: `₱850 Maya payment VCP-${D(-1).replace(/-/g, '')}-000003 for Bingo failed: Insufficient Maya balance` },

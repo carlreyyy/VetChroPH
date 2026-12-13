@@ -9,7 +9,7 @@ export const TITLES: Record<string, string> = {
   PetDetail: 'Pet profile', PetForm: 'Pet details', VisitDetail: 'Visit record', Book: 'Book an appointment', BookSuccess: 'Appointment confirmed',
   ApptDetail: 'Appointment', BillDetail: 'Bill', Receipt: 'Receipt', ClinicInfo: 'Clinic', Chat: 'Conversation', PayBill: 'Pay bill', PayCheckout: 'Secure checkout', PaySuccess: 'Payment received', PayCancelled: 'Payment not completed',
   ConsultForm: 'Consultation', OwnerDetail: 'Owner record', CareMonitor: 'Due and overdue', Documents: 'Documents', BillingList: 'Billing',
-  CreateBill: 'New bill', Inbox: 'Messages', Users: 'Users and staff', UserForm: 'Account', ClinicProfile: 'Clinic profile', Services: 'Services and prices',
+  CreateBill: 'New bill', Inbox: 'Messages', Inventory: 'Inventory', Users: 'Users and staff', UserForm: 'Account', ClinicProfile: 'Clinic profile', Services: 'Services and prices',
   Hours: 'Hours and time slots', Reminders: 'Reminder settings', PaymentSetup: 'Online payments and accounts', ActivityLog: 'Activity log',
 };
 
@@ -53,6 +53,7 @@ export const linking: LinkingOptions<RootList> = {
       BillingList: 'billing/all',
       CreateBill: 'billing/new',
       Inbox: 'inbox',
+      Inventory: 'inventory',
       Users: 'admin/users',
       UserForm: 'admin/users/edit',
       ClinicProfile: 'admin/clinic',

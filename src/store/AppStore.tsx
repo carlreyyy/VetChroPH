@@ -1,7 +1,7 @@
 // Local mock store. Every screen reads data and calls actions through useApp().
 // To connect a backend later, replace the bodies of these actions with API calls; screens do not need to change.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Appt, Bill, BillItem, DB, Expense, FileRef, FollowUp, GatewaySettings, Notif, Owner, PayAccount, PayMethod, Payment, Pet, Role, Service, User, Visit } from '../types';
+import type { Appt, Bill, BillItem, DB, Expense, FileRef, FollowUp, GatewaySettings, InventoryItem, Notif, Owner, PayAccount, PayMethod, Payment, Pet, Role, Service, User, Visit } from '../types';
 import { paymentService, type Checkout, type Outcome } from '../services/paymentService';
 import { seedDB, DEFAULT_PREFS } from '../data/seed';
 import { ACTIVE, D, diff, fmtD, money, normPhone, pad, parseD, t12, ymd } from '../utils/format';
@@ -350,6 +350,17 @@ function buildActions(db: DB, getUser: () => User | null, setUser: (u: User | nu
     removeExpense(id: string) {
       const e = (db.expenses || []).find(x => x.id === id); if (!e) return;
       db.expenses = db.expenses!.filter(x => x.id !== id); log(`Removed a ${money(e.amount)} expense: ${e.category}`); done('Expense removed');
+    },
+    saveItem(i: Partial<InventoryItem> & { name: string }) {
+      if (i.id) Object.assign((db.inventory || []).find(x => x.id === i.id)!, i, { updated: D(0) });
+      else (db.inventory ||= []).push({ id: uid('i'), category: 'Supply', unit: 'pcs', qty: 0, reorder: 0, cost: 0, ...i, updated: D(0) } as InventoryItem);
+      log(`${i.id ? 'Updated' : 'Added'} inventory item: ${i.name}`); done('Item saved');
+    },
+    adjustStock(id: string, change: number, note: string) {
+      const it = (db.inventory || []).find(x => x.id === id); if (!it) return;
+      it.qty = Math.max(0, it.qty + change); it.updated = D(0);
+      (db.stockLog ||= []).unshift({ id: uid('k'), itemId: id, date: D(0), change, note, by: me().name });
+      log(`${change > 0 ? 'Added' : 'Used'} ${Math.abs(change)} ${it.unit} of ${it.name}`); done('Stock updated');
     },
     saveHours(days: DB['settings']['days'], slotMinutes: number, cutoff: number) {
       Object.assign(db.settings, { days, slotMinutes, cancelCutoffHours: cutoff }); log('Updated clinic hours and time slots'); done('Clinic hours saved');
