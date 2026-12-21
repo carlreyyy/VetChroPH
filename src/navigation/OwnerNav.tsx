@@ -24,7 +24,7 @@ const BAR_H = 56;
 
 /** Detail screens and the section they belong to, so the right link stays highlighted. */
 const SECTION: Record<string, string> = {
-  PetDetail: 'Pets', PetForm: 'Pets', VisitDetail: 'Pets',
+  PetDetail: 'Pets', PetForm: 'Pets', VisitDetail: 'Pets', Products: 'Home',
   ApptDetail: 'Appointments', Book: 'Appointments', BookSuccess: 'Appointments',
   Chat: 'Messages', BillDetail: 'Bills', PayBill: 'Bills', PayCheckout: 'Bills', PaySuccess: 'Bills', PayCancelled: 'Bills', Receipt: 'Bills',
 };

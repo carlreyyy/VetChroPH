@@ -24,6 +24,7 @@ const PARENT: Record<string, string> = {
   ApptDetail: 'Appointments', Book: 'Appointments', BookSuccess: 'Appointments', Chat: 'Messages',
   BillDetail: 'Billing', PayBill: 'Billing', Receipt: 'Billing', CreateBill: 'Billing', NotifSettings: 'Profile',
   UserForm: 'Users', ClinicProfile: 'Setup', Services: 'Setup', Hours: 'Setup', Reminders: 'Setup', PaymentSetup: 'Setup',
+  Products: 'Inventory',
 };
 
 function useItems(role: Role): [string, Item[]][] {

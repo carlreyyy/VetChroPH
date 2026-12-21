@@ -1,36 +1,44 @@
-// Inventory (clinic stock): medicines, vaccines, supplies and food. Staff and the administrator can see stock and record
-// stock in or out; only the administrator adds items or changes their details. Low stock feeds the Statistics screen.
+// Inventory (clinic stock) and products: medicines, vitamins, vaccines, supplies and food. Every item is also a product,
+// so this is the one list behind the pet owners' Products page. Staff and the administrator record stock in or out,
+// add, edit and delete items, set photos, brands and selling prices, and choose which items owners see.
+// Low stock feeds the Statistics screen.
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Btn, Chips, Empty, Field, Group, Pill, Row, Screen, Section, Seg, T } from '../components/ui';
+import { Btn, Chips, Empty, Field, Group, Picker, Pill, Row, Screen, Section, Seg, T, Toggle } from '../components/ui';
 import { LedgerRow } from '../components/care';
-import { Sheet } from '../components/overlays';
+import { Sheet, useConfirm } from '../components/overlays';
 import { DataTable, Cell, Cols, useBP } from '../components/responsive';
+import { PhotoChooser, ProductPhoto } from '../components/products';
+import { BrandsSection } from './brands';
 import { useApp } from '../store/AppStore';
-import { colors, type } from '../theme';
+import { useNav } from '../navigation/nav';
+import { type } from '../theme';
 import type { DB, InventoryItem, StockCategory } from '../types';
 import { fmtD, money } from '../utils/format';
+import { brandName, brandsOf, CLINIC_CATS, defaultVisible, productErrors, shownToOwners, stockState, toItem, type ProductDraft, type StockState } from '../utils/products';
 
-const CATS: StockCategory[] = ['Vaccine', 'Medicine', 'Supply', 'Food'];
 type Filter = 'all' | 'low' | StockCategory;
 
-export type StockState = 'out' | 'low' | 'ok';
-export const stockState = (i: InventoryItem): StockState => (i.qty <= 0 ? 'out' : i.qty <= i.reorder ? 'low' : 'ok');
+export { stockState, type StockState };
 export const inventoryOf = (db: DB) => db.inventory || [];
 export function inventorySummary(db: DB) {
   const items = inventoryOf(db);
   return { items, low: items.filter(i => stockState(i) === 'low'), out: items.filter(i => stockState(i) === 'out'), value: items.reduce((s, i) => s + i.qty * i.cost, 0) };
 }
 const STATE_PILL: Record<StockState, { text: string; tone: 'ok' | 'warn' | 'bad' }> = { ok: { text: 'In stock', tone: 'ok' }, low: { text: 'Low stock', tone: 'warn' }, out: { text: 'Out of stock', tone: 'bad' } };
+const NO_BRAND = 'none';
 
 export function Inventory() {
-  const { db, user, act } = useApp(); const { wide } = useBP(); const admin = user?.role === 'admin';
+  const { db, user, act } = useApp(); const { wide } = useBP(); const confirm = useConfirm(); const nav = useNav(); const clinic = user?.role !== 'owner';
   const [filter, setFilter] = useState<Filter>('all'); const [q, setQ] = useState('');
   const [adj, setAdj] = useState<InventoryItem | null>(null); const [dir, setDir] = useState<'in' | 'out'>('in'); const [amt, setAmt] = useState(''); const [note, setNote] = useState('');
-  const [edit, setEdit] = useState<Partial<InventoryItem> | null>(null); const [err, setErr] = useState<Record<string, string>>({});
+  const [edit, setEdit] = useState<ProductDraft | null>(null); const [err, setErr] = useState<Record<string, string>>({});
   const { items, low, out, value } = inventorySummary(db);
   const log = (db.stockLog || []).slice(0, 5);
-  const list = items.filter(i => (filter === 'all' ? true : filter === 'low' ? stockState(i) !== 'ok' : i.category === filter) && (!q || i.name.toLowerCase().includes(q.toLowerCase())))
+  const brand = (i: InventoryItem) => brandName(db, i.brandId);
+  const ql = q.trim().toLowerCase();
+  const list = items.filter(i => (filter === 'all' ? true : filter === 'low' ? stockState(i) !== 'ok' : i.category === filter)
+    && (!ql || i.name.toLowerCase().includes(ql) || brand(i).toLowerCase().includes(ql)))
     .sort((a, b) => (stockState(a) === 'ok' ? 1 : 0) - (stockState(b) === 'ok' ? 1 : 0) || a.name.localeCompare(b.name));
   const pill = (i: InventoryItem) => <Pill text={STATE_PILL[stockState(i)].text} tone={STATE_PILL[stockState(i)].tone} />;
 
@@ -41,18 +49,31 @@ export function Inventory() {
     if (dir === 'out' && n > adj!.qty) return setErr({ amt: `Only ${adj!.qty} ${adj!.unit} in stock` });
     act.adjustStock(adj!.id, dir === 'in' ? n : -n, note.trim() || (dir === 'in' ? 'Stock received' : 'Used or removed')); setAdj(null);
   };
+  const set = (f: ProductDraft) => { setEdit(e => e && { ...e, ...f }); setErr({}); };
   const saveItem = () => {
-    const e: Record<string, string> = {};
-    if (!edit!.name?.trim()) e.name = 'Enter the item name'; if (!edit!.unit?.trim()) e.unit = 'Enter the unit, for example vials';
-    if (edit!.reorder == null || Number.isNaN(Number(edit!.reorder))) e.reorder = 'Enter the reorder level';
-    if (Object.keys(e).length) return setErr(e);
-    act.saveItem({ ...edit!, name: edit!.name!.trim(), unit: edit!.unit!.trim(), qty: Number(edit!.qty) || 0, reorder: Number(edit!.reorder), cost: Number(edit!.cost) || 0 }); setEdit(null);
+    const e = productErrors(edit!); if (Object.keys(e).length) return setErr(e);
+    act.saveItem(toItem(edit!)); setEdit(null);
   };
-  const num = (k: 'qty' | 'reorder' | 'cost') => edit && edit[k] != null ? String(edit[k]) : '';
+  const askDelete = () => {
+    const it = items.find(x => x.id === edit!.id); setEdit(null); if (!it) return;
+    confirm({ title: `Delete ${it.name}?`, body: "It will be removed from the inventory and from the pet owners' Products page. Its stock history stays in the log.", ok: 'Delete', tone: 'bad', icon: 'trash', onOk: () => act.deleteItem(it.id) });
+  };
+  const num = (k: 'qty' | 'reorder' | 'cost' | 'price') => (edit && edit[k] != null ? String(edit[k]) : '');
+
+  // Stock counts, costs and clinic-only items are for the clinic. A pet owner who opens this address gets the Products page instead.
+  if (!clinic) return (
+    <Screen title="Inventory">
+      <Empty icon="lock" title="This page is for clinic staff" sub="See the clinic's food, vitamins and medicine on the Products page."
+        action={<Btn label="See products" icon="box" onPress={() => nav.navigate('Products')} />} />
+    </Screen>
+  );
 
   return (
-    <Screen title="Inventory" wide big tabbed sub="Medicines, vaccines, supplies and food in stock. Low items are flagged so they can be reordered."
-      right={admin ? <Btn label="Add item" icon="plus" small onPress={() => { setErr({}); setEdit({ category: 'Supply', unit: 'pcs', qty: 0, reorder: 5, cost: 0 }); }} /> : undefined}>
+    <Screen title="Inventory" wide big tabbed sub="Medicines, vitamins, vaccines, supplies and food in stock. Low items are flagged so they can be reordered."
+      right={clinic ? <View style={{ flexDirection: 'row', gap: 8 }}>
+        {wide && <Btn label="Owner view" icon="eye" kind="line" small onPress={() => nav.navigate('Products')} />}
+        <Btn label="Add item" icon="plus" small onPress={() => { setErr({}); setEdit({ category: 'Supply', unit: 'pcs', qty: 0, reorder: 5, cost: 0 }); }} />
+      </View> : undefined}>
       <Cols ratio={[1, 1]} stackBelow="desktop" gap={40}>
         <View style={{ gap: 4 }}>
           <Text style={type.h2}>Stock at a glance</Text>
@@ -64,30 +85,35 @@ export function Inventory() {
         <Section title="Recent stock changes" sub="Every change is also written to the activity log.">
           <Group>{log.map(m => {
             const it = items.find(x => x.id === m.itemId);
-            return <Row key={m.id} icon={m.change > 0 ? 'plus' : 'syringe'} title={`${m.change > 0 ? '+' : '−'}${Math.abs(m.change)} ${it?.unit || ''} ${it?.name || ''}`} sub={`${fmtD(m.date)} · ${m.note} · ${m.by}`} subLines={2} />;
+            return <Row key={m.id} icon={m.change > 0 ? 'plus' : 'syringe'} title={`${m.change > 0 ? '+' : '−'}${Math.abs(m.change)} ${it ? `${it.unit} ${it.name}` : 'Deleted item'}`} sub={`${fmtD(m.date)} · ${m.note} · ${m.by}`} subLines={2} />;
           })}</Group>
         </Section>
       </Cols>
 
       <View style={wide ? { flexDirection: 'row', alignItems: 'center', gap: 20 } : { gap: 12 }}>
-        <View style={{ flex: wide ? 1 : undefined }}><Chips options={[['all', 'All'], ['low', 'Low or out'], ...CATS.map(c => [c, c] as [Filter, string])]} value={filter} onChange={setFilter} /></View>
-        <Field icon="search" placeholder="Search items" value={q} onChangeText={setQ} style={wide ? { width: 300 } : undefined} />
+        <View style={{ flex: wide ? 1 : undefined }}><Chips options={[['all', 'All'], ['low', 'Low or out'], ...CLINIC_CATS.map(c => [c, c] as [Filter, string])]} value={filter} onChange={setFilter} /></View>
+        <Field icon="search" placeholder="Search items or brands" value={q} onChangeText={setQ} style={wide ? { width: 300 } : undefined} />
       </View>
 
       {list.length === 0 ? <Empty icon="box" title="No items found" sub="Try another filter or search." /> : wide ? (
         <DataTable rows={list} keyOf={i => i.id} onRowPress={openAdjust} rowLabel={i => i.name}
           columns={[
-            { key: 'n', label: 'Item', flex: 2.2, render: i => <Cell title={i.name} sub={`Updated ${fmtD(i.updated)}`} /> },
-            { key: 'c', label: 'Category', flex: 1, render: i => i.category },
+            { key: 'p', label: 'Photo', width: 64, render: i => <ProductPhoto item={i} size={36} /> },
+            { key: 'n', label: 'Item', flex: 2.6, render: i => <Cell title={i.name} sub={`${brand(i) ? brand(i) + ' · ' : ''}${shownToOwners(i) ? 'Shown to owners' : 'Clinic only'}`} /> },
+            { key: 'c', label: 'Category', flex: 1, wideOnly: true, render: i => i.category },
             { key: 'q', label: 'In stock', flex: 1, render: i => `${i.qty} ${i.unit}` },
-            { key: 'r', label: 'Reorder at', flex: 1, render: i => `${i.reorder} ${i.unit}` },
-            { key: 'u', label: 'Unit cost', flex: 1, render: i => money(i.cost) },
+            { key: 'r', label: 'Reorder at', flex: 0.9, wideOnly: true, render: i => `${i.reorder} ${i.unit}` },
+            { key: 'u', label: 'Unit cost', flex: 0.9, wideOnly: true, render: i => money(i.cost) },
+            { key: 'sp', label: 'Price', flex: 0.9, render: i => (i.price != null ? money(i.price) : '—') },
             { key: 's', label: 'Status', width: 130, render: i => pill(i) },
           ]} />
       ) : (
-        <Group>{list.map(i => <Row key={i.id} icon="box" title={i.name} sub={`${i.qty} ${i.unit} · reorder at ${i.reorder}`} right={pill(i)} onPress={() => openAdjust(i)} />)}</Group>
+        <Group>{list.map(i => <Row key={i.id} left={<ProductPhoto item={i} size={40} />} title={i.name} sub={`${i.qty} ${i.unit} · reorder at ${i.reorder}${brand(i) ? ' · ' + brand(i) : ''}`} right={pill(i)} onPress={() => openAdjust(i)} />)}</Group>
       )}
-      <T.Small>Tap an item to record stock received or used.{admin ? ' Only the administrator can add items or change their details.' : ''}</T.Small>
+      <T.Small>Tap an item to record stock received or used, or to change its details.</T.Small>
+      {clinic && !wide && <Btn label="See what pet owners see" icon="eye" kind="line" small onPress={() => nav.navigate('Products')} style={{ alignSelf: 'flex-start' }} />}
+
+      {clinic && <BrandsSection />}
 
       <Sheet visible={!!adj} onClose={() => setAdj(null)} title={adj ? adj.name : ''} footer={<><Btn label="Cancel" kind="line" onPress={() => setAdj(null)} style={{ flex: 1 }} /><Btn label="Save" onPress={saveAdjust} style={{ flex: 1 }} /></>}>
         {adj && <>
@@ -95,21 +121,36 @@ export function Inventory() {
           <Seg label="What happened?" options={[['in', 'Stock received'], ['out', 'Used or removed']]} value={dir} onChange={setDir} />
           <Field label={`How many ${adj.unit}?`} keyboardType="number-pad" value={amt} onChangeText={v => { setAmt(v.replace(/\D/g, '')); setErr({}); }} error={err.amt} placeholder="0" />
           <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder={dir === 'in' ? 'For example, delivery from supplier' : 'For example, used for vaccinations'} />
-          {admin && <Btn label="Edit item details" kind="line" small onPress={() => { setEdit({ ...adj }); setAdj(null); setErr({}); }} />}
+          {clinic && <Btn label="Edit item details" kind="line" small onPress={() => { setEdit({ ...adj }); setAdj(null); setErr({}); }} />}
         </>}
       </Sheet>
 
-      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edit item' : 'New item'} footer={<Btn label="Save item" style={{ flex: 1 }} onPress={saveItem} />}>
+      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edit item' : 'New item'}
+        footer={<>{edit?.id && <Btn label="Delete" icon="trash" kind="danger" style={{ flex: 1 }} onPress={askDelete} />}<Btn label="Save item" style={{ flex: 1 }} onPress={saveItem} /></>}>
         {edit && <>
-          <Field label="Item name" value={edit.name || ''} onChangeText={v => setEdit({ ...edit, name: v })} error={err.name} />
-          <Seg label="Category" wrap options={CATS.map(c => [c, c] as [StockCategory, string])} value={edit.category} onChange={v => setEdit({ ...edit, category: v })} />
+          <PhotoChooser uri={edit.photo || edit.sample} onChange={photo => set({ photo, sample: '' })}
+            preview={<ProductPhoto item={{ photo: edit.photo, sample: edit.sample, category: edit.category || 'Supply', name: edit.name || 'the item' }} size={96} />} />
+          <Field label="Item name" value={edit.name || ''} onChangeText={v => set({ name: v })} error={err.name} />
+          <Picker label="Brand" options={[[NO_BRAND, 'No brand'], ...brandsOf(db).map(b => [b.id, b.name] as [string, string])]}
+            value={edit.brandId || NO_BRAND} onChange={k => set({ brandId: k === NO_BRAND ? undefined : k })} />
+          <Seg label="Category" wrap options={CLINIC_CATS.map(c => [c, c] as [StockCategory, string])} value={edit.category} onChange={v => set({ category: v })} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Field style={{ flex: 1 }} label="Unit" value={edit.unit || ''} onChangeText={v => setEdit({ ...edit, unit: v })} error={err.unit} placeholder="vials" />
-            <Field style={{ flex: 1 }} label="Unit cost (₱)" keyboardType="decimal-pad" value={num('cost')} onChangeText={v => setEdit({ ...edit, cost: v as never })} />
+            <Field style={{ flex: 1 }} label="Unit" value={edit.unit || ''} onChangeText={v => set({ unit: v })} error={err.unit} placeholder="vials" />
+            <Field style={{ flex: 1 }} label="Unit cost (₱)" keyboardType="decimal-pad" value={num('cost')} onChangeText={v => set({ cost: v })} error={err.cost} />
           </View>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            {!edit.id && <Field style={{ flex: 1 }} label="Starting stock" keyboardType="number-pad" value={num('qty')} onChangeText={v => setEdit({ ...edit, qty: v as never })} />}
-            <Field style={{ flex: 1 }} label="Reorder at" keyboardType="number-pad" value={num('reorder')} onChangeText={v => setEdit({ ...edit, reorder: v as never })} error={err.reorder} />
+            <Field style={{ flex: 1 }} label="Selling price (₱)" keyboardType="decimal-pad" value={num('price')} onChangeText={v => set({ price: v })} error={err.price} placeholder="Optional" />
+            <Field style={{ flex: 1 }} label="Reorder at" keyboardType="number-pad" value={num('reorder')} onChangeText={v => set({ reorder: v })} error={err.reorder} />
+          </View>
+          {!edit.id && <Field label="Starting stock" keyboardType="number-pad" value={num('qty')} onChangeText={v => set({ qty: v })} error={err.qty} />}
+          <Field label="Description (optional)" multiline value={edit.desc || ''} onChangeText={v => set({ desc: v })} placeholder="What it is for and which pets it suits" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={type.body}>Show on the pet owners' Products page</Text>
+              <T.Small>Owners see the photo, brand, price and whether it is in stock, never the count or cost.</T.Small>
+            </View>
+            <Toggle label="Show on the pet owners' Products page" value={edit.visible ?? defaultVisible(edit.category || 'Supply')}
+              onChange={() => set({ visible: !(edit.visible ?? defaultVisible(edit.category || 'Supply')) })} />
           </View>
         </>}
       </Sheet>

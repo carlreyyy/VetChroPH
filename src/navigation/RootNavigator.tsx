@@ -22,6 +22,7 @@ import { StaffHome } from '../screens/staffHome';
 import { Inbox, Chat, OwnerChat } from '../screens/messages';
 import { Statistics } from '../screens/statistics';
 import { Inventory } from '../screens/inventory';
+import { Products } from '../screens/products';
 import { AdminHome, Setup, Users, UserForm, ClinicProfile, Services, Hours, Reminders, PaymentSetup, ActivityLog } from '../screens/admin';
 
 const Stack = createNativeStackNavigator();
@@ -107,6 +108,7 @@ export function RootNavigator() {
           <Stack.Screen name="BillDetail" component={BillDetail} />
           <Stack.Screen name="Receipt" component={Receipt} />
           <Stack.Screen name="ClinicInfo" component={ClinicInfo} />
+          <Stack.Screen name="Products" component={Products} />
           <Stack.Screen name="Chat" component={Chat} />
           {/* pet owner */}
           <Stack.Screen name="PayBill" component={PayBill} />

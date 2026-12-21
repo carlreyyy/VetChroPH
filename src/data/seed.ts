@@ -256,8 +256,28 @@ export function seedDB(): DB {
     ['Dewormer tablets', 'Medicine', 'tablets', 60, 30, 12], ['Amoxicillin 250 mg', 'Medicine', 'tablets', 85, 40, 9], ['Metronidazole 250 mg', 'Medicine', 'tablets', 0, 40, 7],
     ['Flea and tick drops', 'Medicine', 'pipettes', 15, 10, 220], ['Disposable syringes 3 ml', 'Supply', 'pcs', 140, 100, 6], ['Exam gloves', 'Supply', 'boxes', 3, 4, 280],
     ['Gauze pads', 'Supply', 'packs', 22, 10, 45], ['Antiseptic solution', 'Supply', 'bottles', 6, 3, 160], ['Kidney care diet', 'Food', 'cans', 24, 12, 95],
+    ['Puppy starter kibble 1 kg', 'Food', 'bags', 14, 5, 210], ['Adult cat food 400 g', 'Food', 'packs', 9, 5, 120],
+    ['Multivitamin chews', 'Vitamins', 'bottles', 10, 4, 280], ['Skin and coat omega oil', 'Vitamins', 'bottles', 2, 3, 350], ['Calcium tablets', 'Vitamins', 'bottles', 0, 3, 190],
   ];
-  db.inventory = INV.map(([name, category, unit, qty, reorder, cost], i) => ({ id: `i${i + 1}`, name, category, unit, qty, reorder, cost, updated: D(-(i % 6)) }));
+  // Products pet owners can see: brand, selling price, a sample picture (data/photos) and a short description.
+  // Brand names are made up.
+  db.brands = [{ id: 'b1', name: 'Lusog Vet' }, { id: 'b2', name: 'VitaBuntot' }, { id: 'b3', name: 'Bantay Health' }, { id: 'b4', name: 'Kalinga Pet' }];
+  const PRODUCT: Record<string, [brandId: string, price: number, sample: string, desc: string]> = {
+    'Dewormer tablets': ['b3', 35, 'dewormer-tablets', 'Treats common intestinal worms in dogs and cats. The dose depends on weight, so ask the vet.'],
+    'Amoxicillin 250 mg': ['b3', 25, 'amoxicillin-250', "Antibiotic for bacterial infections. Given only with a vet's prescription."],
+    'Metronidazole 250 mg': ['b3', 20, 'metronidazole-250', "For diarrhea and some gut infections. Given only with a vet's prescription."],
+    'Flea and tick drops': ['b3', 450, 'flea-tick-drops', 'Monthly spot-on drops that kill fleas and ticks.'],
+    'Kidney care diet': ['b1', 165, 'kidney-care-diet', 'Wet food for dogs and cats with kidney problems. Low in phosphorus.'],
+    'Puppy starter kibble 1 kg': ['b4', 320, 'puppy-kibble', 'Small, easy-to-chew kibble for puppies from weaning to 12 months.'],
+    'Adult cat food 400 g': ['b4', 185, 'adult-cat-food', 'Complete dry food for adult cats, made with fish and rice.'],
+    'Multivitamin chews': ['b2', 420, 'multivitamin-chews', 'Daily chewable vitamins and minerals for dogs and cats.'],
+    'Skin and coat omega oil': ['b2', 520, 'omega-oil', 'Fish oil with omega 3 and 6 for healthy skin and a shiny coat.'],
+    'Calcium tablets': ['b2', 290, 'calcium-tablets', 'Calcium and vitamin D for growing puppies and nursing mothers.'],
+  };
+  db.inventory = INV.map(([name, category, unit, qty, reorder, cost], i) => {
+    const p = PRODUCT[name];
+    return { id: `i${i + 1}`, name, category, unit, qty, reorder, cost, updated: D(-(i % 6)), ...(p && { brandId: p[0], price: p[1], sample: p[2], desc: p[3] }) };
+  });
   db.stockLog = [
     { id: 'k1', itemId: 'i1', date: D(-1), change: -2, note: 'Used for vaccinations', by: 'Lea Ramirez' },
     { id: 'k2', itemId: 'i8', date: D(-2), change: 50, note: 'Restock delivery', by: VET },

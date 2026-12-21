@@ -10,6 +10,7 @@ import { AutoGrid, Cell, Cols, DataTable, PState, useBP } from '../components/re
 import { useApp, sel } from '../store/AppStore';
 import { useNav } from '../navigation/nav';
 import { callClinic, openDirections } from './ownerHome';
+import { ownerProducts } from '../utils/products';
 import { careNodes, HEALTH_COLOR, petHealth, RingGlyph } from '../components/care';
 import { SCENES, petPhoto } from '../data/photos';
 import { colors, radius, shadow, space, type, Tone, FONT, DISPLAY } from '../theme';
@@ -274,9 +275,15 @@ export function ClinicInfo() {
       <Group>{db.services.filter(s => s.active).map(s => <Row key={s.id} title={s.name} sub={`About ${s.minutes} min`} right={<Text style={[type.h3, { fontSize: 14 }]}>{money(s.price)}</Text>} />)}</Group>
     </Section>
   );
+  const listed = ownerProducts(db).length;
+  const products = (
+    <Section title="Products" sub="Food, vitamins and medicine you can buy at the clinic.">
+      <Group><Row icon="box" title="Food, vitamins and medicine" sub={listed === 1 ? '1 product listed' : `${listed} products listed`} onPress={() => nav.navigate('Products')} chevron /></Group>
+    </Section>
+  );
   return (
     <Screen title="Clinic information" wide={desktop} sub="Location, opening hours, contact details and services.">
-      {desktop ? <Cols ratio={[3, 2]} gap={32}><>{hero}{services}</><>{hours}{contact}</></Cols> : <>{hero}{hours}{contact}{services}</>}
+      {desktop ? <Cols ratio={[3, 2]} gap={32}><>{hero}{services}{products}</><>{hours}{contact}</></Cols> : <>{hero}{hours}{contact}{services}{products}</>}
     </Screen>
   );
 }

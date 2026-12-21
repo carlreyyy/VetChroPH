@@ -30,6 +30,7 @@
     "web": "expo start --web",
     "build": "expo export --platform web --output-dir dist",
     "typecheck": "node scripts/typecheck.js",
+    "test": "node --test tests/*.test.ts",
     "screenshots": "expo export --platform web --output-dir dist && node scripts/screenshots.js"
   },
   "private": true
