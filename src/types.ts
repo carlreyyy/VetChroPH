@@ -117,6 +117,8 @@ export interface InventoryItem {
   price?: number;
   /** Shown on the pet owners' Products page. Missing means the category default (see utils/products). */
   visible?: boolean;
+  /** Advertised in the banner at the top of the Products page (while owners can see it and it is in stock). */
+  featured?: boolean;
 }
 export interface Brand { id: string; name: string; logo?: string }
 /** One change to the stock of an item: positive when stock comes in, negative when it is used or removed. */

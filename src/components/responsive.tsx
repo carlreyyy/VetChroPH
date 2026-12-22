@@ -31,10 +31,18 @@ export function AutoGrid({ children, min = 240, gap = 16, max }: { children: Rea
   const items = React.Children.toArray(children).filter(Boolean);
   let cols = w ? Math.max(1, Math.floor((w + gap) / (min + gap))) : 1;
   if (max) cols = Math.min(cols, max);
-  const itemW = w ? (w - gap * (cols - 1)) / cols : undefined;
+  // Each row is laid out on its own and its cells share it equally. Wrapping cells of a computed width broke at 125%
+  // screen scaling: two half-width cells rounded up a fraction of a pixel and the second fell onto the next line.
+  // Cells in a row also stretch to the tallest one, so a child with flex: 1 fills its cell.
+  const rows: React.ReactNode[][] = [];
+  for (let i = 0; i < items.length; i += cols) rows.push(items.slice(i, i + cols));
   return (
-    <View onLayout={e => setW(Math.floor(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {w > 0 && items.map((c, i) => <View key={i} style={{ width: itemW }}>{c}</View>)}
+    <View onLayout={e => setW(Math.floor(e.nativeEvent.layout.width))} style={{ gap }}>
+      {w > 0 && rows.map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap }}>
+          {Array.from({ length: cols }, (_, c) => <View key={c} style={{ flex: 1, minWidth: 0 }}>{row[c]}</View>)}
+        </View>
+      ))}
     </View>
   );
 }

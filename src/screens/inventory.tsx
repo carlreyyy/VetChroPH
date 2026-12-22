@@ -99,7 +99,7 @@ export function Inventory() {
         <DataTable rows={list} keyOf={i => i.id} onRowPress={openAdjust} rowLabel={i => i.name}
           columns={[
             { key: 'p', label: 'Photo', width: 64, render: i => <ProductPhoto item={i} size={36} /> },
-            { key: 'n', label: 'Item', flex: 2.6, render: i => <Cell title={i.name} sub={`${brand(i) ? brand(i) + ' · ' : ''}${shownToOwners(i) ? 'Shown to owners' : 'Clinic only'}`} /> },
+            { key: 'n', label: 'Item', flex: 2.6, render: i => <Cell title={i.name} sub={`${brand(i) ? brand(i) + ' · ' : ''}${!shownToOwners(i) ? 'Clinic only' : i.featured ? 'Featured' : 'Shown to owners'}`} /> },
             { key: 'c', label: 'Category', flex: 1, wideOnly: true, render: i => i.category },
             { key: 'q', label: 'In stock', flex: 1, render: i => `${i.qty} ${i.unit}` },
             { key: 'r', label: 'Reorder at', flex: 0.9, wideOnly: true, render: i => `${i.reorder} ${i.unit}` },
@@ -108,7 +108,7 @@ export function Inventory() {
             { key: 's', label: 'Status', width: 130, render: i => pill(i) },
           ]} />
       ) : (
-        <Group>{list.map(i => <Row key={i.id} left={<ProductPhoto item={i} size={40} />} title={i.name} sub={`${i.qty} ${i.unit} · reorder at ${i.reorder}${brand(i) ? ' · ' + brand(i) : ''}`} right={pill(i)} onPress={() => openAdjust(i)} />)}</Group>
+        <Group>{list.map(i => <Row key={i.id} left={<ProductPhoto item={i} size={40} />} title={i.name} sub={`${i.qty} ${i.unit} · reorder at ${i.reorder}${brand(i) ? ' · ' + brand(i) : ''}${shownToOwners(i) && i.featured ? ' · Featured' : ''}`} right={pill(i)} onPress={() => openAdjust(i)} />)}</Group>
       )}
       <T.Small>Tap an item to record stock received or used, or to change its details.</T.Small>
       {clinic && !wide && <Btn label="See what pet owners see" icon="eye" kind="line" small onPress={() => nav.navigate('Products')} style={{ alignSelf: 'flex-start' }} />}
@@ -152,6 +152,15 @@ export function Inventory() {
             <Toggle label="Show on the pet owners' Products page" value={edit.visible ?? defaultVisible(edit.category || 'Supply')}
               onChange={() => set({ visible: !(edit.visible ?? defaultVisible(edit.category || 'Supply')) })} />
           </View>
+          {(edit.visible ?? defaultVisible(edit.category || 'Supply')) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={type.body}>Feature in the banner on the Products page</Text>
+                <T.Small>Advertised at the top of the page while it is in stock.</T.Small>
+              </View>
+              <Toggle label="Feature in the banner on the Products page" value={!!edit.featured} onChange={() => set({ featured: !edit.featured })} />
+            </View>
+          )}
         </>}
       </Sheet>
     </Screen>

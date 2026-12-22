@@ -22,14 +22,15 @@ export const defaultVisible = (c: StockCategory) => c === 'Food' || c === 'Vitam
 export const shownToOwners = (i: InventoryItem) => i.visible ?? defaultVisible(i.category);
 
 /**
- * Gives items saved before sample pictures existed the picture from the demo data. Only items that never had the field
- * get one: a picture the clinic removed is saved as `sample: ''` and stays removed, and a chosen photo is left alone.
+ * Gives items saved before sample pictures and the featured banner existed the demo data's picture and featured flag.
+ * Only fields the item never had are filled: a picture the clinic removed is saved as `sample: ''`, a product it stopped
+ * featuring as `featured: false`, and both stay that way. A chosen photo is left alone.
  */
-export function addMissingSamples(saved: InventoryItem[], seed: InventoryItem[]) {
+export function addMissingDemoFields(saved: InventoryItem[], seed: InventoryItem[]) {
   for (const i of saved) {
-    if (i.sample !== undefined || i.photo) continue;
-    const s = seed.find(x => x.id === i.id)?.sample;
-    if (s) i.sample = s;
+    const s = seed.find(x => x.id === i.id); if (!s) continue;
+    if (i.sample === undefined && !i.photo && s.sample) i.sample = s.sample;
+    if (i.featured === undefined && s.featured !== undefined) i.featured = s.featured;
   }
 }
 
@@ -47,6 +48,8 @@ export function ownerProducts(db: DB, f: { cat?: StockCategory | 'all'; brandId?
       && (!q || i.name.toLowerCase().includes(q) || brandName(db, i.brandId).toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+/** What the Products banner advertises: featured products owners can see, except those out of stock. */
+export const featuredProducts = (db: DB) => ownerProducts(db).filter(i => i.featured && availability(i) !== 'out');
 export const ownerCategories = (db: DB) => OWNER_CAT_ORDER.filter(c => ownerProducts(db, { cat: c }).length > 0);
 
 export const brandUsage = (db: DB, brandId: string) => (db.inventory || []).filter(i => i.brandId === brandId).length;

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Brand, DB, InventoryItem } from '../src/types.ts';
 import {
-  addMissingSamples, availability, brandDeleteError, brandError, brandName, brandsOf, ownerCategories, ownerProducts, productErrors, shownToOwners, toItem,
+  addMissingDemoFields, availability, brandDeleteError, brandError, brandName, brandsOf, featuredProducts, ownerCategories, ownerProducts, productErrors, shownToOwners, toItem,
 } from '../src/utils/products.ts';
 
 const item = (o: Partial<InventoryItem> & Pick<InventoryItem, 'id' | 'name' | 'category'>): InventoryItem =>
@@ -100,7 +100,7 @@ test('productErrors: price may be blank but not text or negative', () => {
   assert.equal(productErrors({ ...ok, price: '-5' }).price, 'Enter a price, or leave it blank');
 });
 
-test('addMissingSamples: items saved before pictures existed get their sample picture', () => {
+test('addMissingDemoFields: items saved before pictures existed get their sample picture', () => {
   const seed = [item({ id: 'i1', name: 'Kibble', category: 'Food', sample: 'puppy-kibble' }), item({ id: 'i2', name: 'Chews', category: 'Vitamins', sample: 'chews' }),
     item({ id: 'i3', name: 'Oil', category: 'Vitamins', sample: 'oil' }), item({ id: 'i4', name: 'Drops', category: 'Medicine', sample: 'drops' })];
   const saved = [
@@ -109,7 +109,7 @@ test('addMissingSamples: items saved before pictures existed get their sample pi
     item({ id: 'i3', name: 'Oil', category: 'Vitamins', photo: 'file:///oil.jpg' }), // has its own photo: unchanged
     item({ id: 'i9', name: 'New treats', category: 'Food' }),                 // added by the clinic: no sample exists
   ];
-  addMissingSamples(saved, seed);
+  addMissingDemoFields(saved, seed);
   assert.deepEqual(saved.map(i => i.sample), ['puppy-kibble', '', undefined, undefined]);
   assert.equal(saved[2].photo, 'file:///oil.jpg');
 });
@@ -148,4 +148,38 @@ test('toItem: trims text, turns numbers into numbers, and clears blank price and
   assert.equal(r.desc, undefined);
   assert.equal(toItem({ name: 'Kibble', unit: 'bags', reorder: 5, price: '320', qty: '14', cost: '210.5' }).price, 320);
   assert.equal(toItem({ name: 'Kibble', unit: 'bags', reorder: 5, qty: '14', cost: '210.5' }).cost, 210.5);
+});
+
+test('featuredProducts: featured products owners can see and can buy, by name', () => {
+  const r = featuredProducts(db([
+    item({ id: 'a', name: 'Puppy kibble', category: 'Food', featured: true }),
+    item({ id: 'b', name: 'Calcium tablets', category: 'Vitamins', featured: true, qty: 0 }),   // out of stock: not advertised
+    item({ id: 'c', name: 'Hidden food', category: 'Food', featured: true, visible: false }),   // owners can't see it
+    item({ id: 'd', name: 'Exam gloves', category: 'Supply', featured: true }),                // clinic-only category
+    item({ id: 'e', name: 'Flea drops', category: 'Medicine', featured: true, qty: 2, reorder: 3 }), // few left: still shown
+    item({ id: 'f', name: 'Omega oil', category: 'Vitamins' }),                                // not featured
+    item({ id: 'g', name: 'Chews', category: 'Vitamins', featured: false }),
+  ]));
+  assert.deepEqual(ids(r), ['e', 'a']);
+  assert.deepEqual(featuredProducts(db([])), []);
+  assert.deepEqual(featuredProducts({} as DB), []);
+});
+
+test('addMissingDemoFields: items saved before the banner existed get the demo featured flag', () => {
+  const seed = [item({ id: 'i1', name: 'Kibble', category: 'Food', featured: true }), item({ id: 'i2', name: 'Chews', category: 'Vitamins', featured: true }),
+    item({ id: 'i3', name: 'Oil', category: 'Vitamins' })];
+  const saved = [
+    item({ id: 'i1', name: 'Kibble', category: 'Food' }),                    // saved before the banner: featured like the demo
+    item({ id: 'i2', name: 'Chews', category: 'Vitamins', featured: false }), // switched off by the clinic: stays off
+    item({ id: 'i3', name: 'Oil', category: 'Vitamins', featured: true }),    // switched on by the clinic: stays on
+  ];
+  addMissingDemoFields(saved, seed);
+  assert.deepEqual(saved.map(i => i.featured), [true, false, true]);
+});
+
+test('toItem: keeps the clinic\'s choices to hide or feature a product', () => {
+  const base = { name: 'Kibble', unit: 'bags', reorder: 5 };
+  assert.equal(toItem({ ...base, visible: false }).visible, false);
+  assert.equal(toItem({ ...base, featured: true }).featured, true);
+  assert.equal(toItem({ ...base, featured: false }).featured, false);
 });

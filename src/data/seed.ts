@@ -274,9 +274,11 @@ export function seedDB(): DB {
     'Skin and coat omega oil': ['b2', 520, 'omega-oil', 'Fish oil with omega 3 and 6 for healthy skin and a shiny coat.'],
     'Calcium tablets': ['b2', 290, 'calcium-tablets', 'Calcium and vitamin D for growing puppies and nursing mothers.'],
   };
+  // Advertised in the banner at the top of the Products page.
+  const FEATURED = ['Multivitamin chews', 'Puppy starter kibble 1 kg', 'Flea and tick drops'];
   db.inventory = INV.map(([name, category, unit, qty, reorder, cost], i) => {
     const p = PRODUCT[name];
-    return { id: `i${i + 1}`, name, category, unit, qty, reorder, cost, updated: D(-(i % 6)), ...(p && { brandId: p[0], price: p[1], sample: p[2], desc: p[3] }) };
+    return { id: `i${i + 1}`, name, category, unit, qty, reorder, cost, updated: D(-(i % 6)), ...(p && { brandId: p[0], price: p[1], sample: p[2], desc: p[3] }), ...(FEATURED.includes(name) && { featured: true }) };
   });
   db.stockLog = [
     { id: 'k1', itemId: 'i1', date: D(-1), change: -2, note: 'Used for vaccinations', by: 'Lea Ramirez' },

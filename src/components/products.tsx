@@ -61,7 +61,7 @@ export function PhotoChooser({ uri, onChange, preview, noun = 'photo' }: { uri?:
 }
 
 /** In stock, Few left or Out of stock. Never shows the count. */
-export function AvailabilityPill({ item }: { item: InventoryItem }) {
+export function AvailabilityPill({ item, chip }: { item: InventoryItem; chip?: boolean }) {
   const a = AVAILABILITY[availability(item)];
-  return <Pill text={a.text} tone={a.tone} />;
+  return <Pill text={a.text} tone={a.tone} chip={chip} />;
 }

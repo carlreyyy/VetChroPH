@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Appt, Bill, BillItem, DB, Expense, FileRef, FollowUp, GatewaySettings, InventoryItem, Notif, Owner, PayAccount, PayMethod, Payment, Pet, Role, Service, User, Visit } from '../types';
 import { paymentService, type Checkout, type Outcome } from '../services/paymentService';
 import { seedDB, DEFAULT_PREFS } from '../data/seed';
-import { addMissingSamples, brandDeleteError, brandsOf } from '../utils/products';
+import { addMissingDemoFields, brandDeleteError, brandsOf } from '../utils/products';
 import { ACTIVE, D, diff, fmtD, money, normPhone, pad, parseD, t12, ymd } from '../utils/format';
 
 // Ids stay unique across browser refreshes because the counter starts from the clock.
@@ -21,7 +21,7 @@ function loadSession(): { db: DB; user: User | null } | null {
     const raw = store()?.getItem(KEY); if (!raw) return null;
     const s = JSON.parse(raw) as { day: string; db: DB; userId: string | null };
     if (s.day !== ymd(new Date())) return null; // sample dates are relative to today, so start fresh each day
-    if (s.db.inventory) addMissingSamples(s.db.inventory, seedDB().inventory || []); // saved before product pictures existed
+    if (s.db.inventory) addMissingDemoFields(s.db.inventory, seedDB().inventory || []); // saved before product pictures or the featured banner existed
     return { db: s.db, user: s.db.users.find(u => u.id === s.userId) || null };
   } catch { return null; }
 }
