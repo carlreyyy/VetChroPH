@@ -34,6 +34,20 @@ export const PEOPLE_PHOTOS: Record<string, ImageSourcePropType> = {
   'Dr. Elena Ybañez': require('../../assets/photos/elena.jpg'),
 };
 
+/** Sample product pictures for the demo data, drawn by scripts/product-art.js (brief: assets/products/brief.md). */
+export const PRODUCT_PHOTOS: Record<string, ImageSourcePropType> = {
+  'kidney-care-diet': require('../../assets/products/kidney-care-diet.png'),
+  'puppy-kibble': require('../../assets/products/puppy-kibble.png'),
+  'adult-cat-food': require('../../assets/products/adult-cat-food.png'),
+  'multivitamin-chews': require('../../assets/products/multivitamin-chews.png'),
+  'omega-oil': require('../../assets/products/omega-oil.png'),
+  'calcium-tablets': require('../../assets/products/calcium-tablets.png'),
+  'dewormer-tablets': require('../../assets/products/dewormer-tablets.png'),
+  'amoxicillin-250': require('../../assets/products/amoxicillin-250.png'),
+  'metronidazole-250': require('../../assets/products/metronidazole-250.png'),
+  'flea-tick-drops': require('../../assets/products/flea-tick-drops.png'),
+};
+
 export const SCENES = {
   welcome: require('../../assets/photos/welcome.jpg') as ImageSourcePropType,
   welcomePets: require('../../assets/photos/welcome_pets.png') as ImageSourcePropType,

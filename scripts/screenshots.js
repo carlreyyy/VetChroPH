@@ -62,6 +62,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await go('/pay?id=b2'); await shot('20-owner-paybill');
   await page.evaluate(() => window.scrollTo(0, 99999)); await page.evaluate(() => document.querySelectorAll('div').forEach(d => { if (d.scrollHeight > d.clientHeight + 50) d.scrollTop = d.scrollHeight; }));
   await upload('ewallet-proof.png', () => clickText('Upload payment screenshot')); await shot('21-owner-paybill-proof');
+  await go('/products'); await shot('22-owner-products');
+  await clickText('Multivitamin chews'); await shot('23-owner-product-detail');
 
   // Staff
   await login('Clinic Staff');
@@ -72,6 +74,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await go('/bills/b6'); await shot('34-staff-verify-payment');
   await page.evaluate(() => document.querySelectorAll('div').forEach(d => { if (d.scrollHeight > d.clientHeight + 50) d.scrollTop = d.scrollHeight; })); await shot('35-staff-verify-payment-proof');
   await go('/documents'); await shot('36-staff-documents');
+  await go('/inventory'); await shot('37-staff-inventory');
+  await clickText('Add item'); await shot('38-staff-product-form');
 
   // Administrator
   await login('Administrator');

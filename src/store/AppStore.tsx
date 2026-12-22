@@ -1,9 +1,10 @@
 // Local mock store. Every screen reads data and calls actions through useApp().
 // To connect a backend later, replace the bodies of these actions with API calls; screens do not need to change.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Appt, Bill, BillItem, DB, Expense, FileRef, FollowUp, GatewaySettings, Notif, Owner, PayAccount, PayMethod, Payment, Pet, Role, Service, User, Visit } from '../types';
+import type { Appt, Bill, BillItem, DB, Expense, FileRef, FollowUp, GatewaySettings, InventoryItem, Notif, Owner, PayAccount, PayMethod, Payment, Pet, Role, Service, User, Visit } from '../types';
 import { paymentService, type Checkout, type Outcome } from '../services/paymentService';
 import { seedDB, DEFAULT_PREFS } from '../data/seed';
+import { addMissingDemoFields, brandDeleteError, brandsOf } from '../utils/products';
 import { ACTIVE, D, diff, fmtD, money, normPhone, pad, parseD, t12, ymd } from '../utils/format';
 
 // Ids stay unique across browser refreshes because the counter starts from the clock.
@@ -20,6 +21,7 @@ function loadSession(): { db: DB; user: User | null } | null {
     const raw = store()?.getItem(KEY); if (!raw) return null;
     const s = JSON.parse(raw) as { day: string; db: DB; userId: string | null };
     if (s.day !== ymd(new Date())) return null; // sample dates are relative to today, so start fresh each day
+    if (s.db.inventory) addMissingDemoFields(s.db.inventory, seedDB().inventory || []); // saved before product pictures or the featured banner existed
     return { db: s.db, user: s.db.users.find(u => u.id === s.userId) || null };
   } catch { return null; }
 }
@@ -27,7 +29,7 @@ function loadSession(): { db: DB; user: User | null } | null {
 const BIG_FILE = 1_500_000;
 function saveSession(db: DB, user: User | null) {
   const body = (limit: number) => JSON.stringify({ day: ymd(new Date()), db, userId: user?.id || null },
-    (k, v) => ((k === 'uri' || k === 'photo' || k === 'qrUri') && typeof v === 'string' && v.length > limit ? undefined : v));
+    (k, v) => ((k === 'uri' || k === 'photo' || k === 'qrUri' || k === 'logo') && typeof v === 'string' && v.length > limit ? undefined : v));
   try { store()?.setItem(KEY, body(BIG_FILE)); } catch {
     try { store()?.setItem(KEY, body(0)); } catch { /* storage full or blocked: keep working in memory */ }
   }
@@ -350,6 +352,41 @@ function buildActions(db: DB, getUser: () => User | null, setUser: (u: User | nu
     removeExpense(id: string) {
       const e = (db.expenses || []).find(x => x.id === id); if (!e) return;
       db.expenses = db.expenses!.filter(x => x.id !== id); log(`Removed a ${money(e.amount)} expense: ${e.category}`); done('Expense removed');
+    },
+    saveItem(i: Partial<InventoryItem> & { name: string }) {
+      if (me().role === 'owner') return;
+      if (i.id) Object.assign((db.inventory || []).find(x => x.id === i.id)!, i, { updated: D(0) });
+      else (db.inventory ||= []).push({ id: uid('i'), category: 'Supply', unit: 'pcs', qty: 0, reorder: 0, cost: 0, ...i, updated: D(0) } as InventoryItem);
+      log(`${i.id ? 'Updated' : 'Added'} inventory item: ${i.name}`); done('Item saved');
+    },
+    adjustStock(id: string, change: number, note: string) {
+      if (me().role === 'owner') return;
+      const it = (db.inventory || []).find(x => x.id === id); if (!it) return;
+      it.qty = Math.max(0, it.qty + change); it.updated = D(0);
+      (db.stockLog ||= []).unshift({ id: uid('k'), itemId: id, date: D(0), change, note, by: me().name });
+      log(`${change > 0 ? 'Added' : 'Used'} ${Math.abs(change)} ${it.unit} of ${it.name}`); done('Stock updated');
+    },
+    /** Removes a product from the inventory and the owners' Products page. Its stock history stays in the log. */
+    deleteItem(id: string) {
+      if (me().role === 'owner') return;
+      const it = (db.inventory || []).find(x => x.id === id); if (!it) return;
+      db.inventory = db.inventory!.filter(x => x.id !== id);
+      log(`Deleted inventory item: ${it.name}`); done('Item deleted');
+    },
+    saveBrand(b: { id?: string; name: string; logo?: string }) {
+      if (me().role === 'owner') return;
+      const name = b.name.trim();
+      if (b.id) Object.assign(brandsOf(db).find(x => x.id === b.id)!, { ...b, name });
+      else (db.brands ||= []).push({ ...b, id: uid('br'), name });
+      log(`${b.id ? 'Updated' : 'Added'} brand: ${name}`); done('Brand saved');
+    },
+    /** Returns why the brand can't be deleted (it still has products), or null once it is deleted. */
+    deleteBrand(id: string): string | null {
+      if (me().role === 'owner') return null;
+      const why = brandDeleteError(db, id); if (why) return why;
+      const br = brandsOf(db).find(x => x.id === id); if (!br) return null;
+      db.brands = brandsOf(db).filter(x => x.id !== id);
+      log(`Deleted brand: ${br.name}`); done('Brand deleted'); return null;
     },
     saveHours(days: DB['settings']['days'], slotMinutes: number, cutoff: number) {
       Object.assign(db.settings, { days, slotMinutes, cancelCutoffHours: cutoff }); log('Updated clinic hours and time slots'); done('Clinic hours saved');

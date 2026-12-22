@@ -24,6 +24,7 @@ const PARENT: Record<string, string> = {
   ApptDetail: 'Appointments', Book: 'Appointments', BookSuccess: 'Appointments', Chat: 'Messages',
   BillDetail: 'Billing', PayBill: 'Billing', Receipt: 'Billing', CreateBill: 'Billing', NotifSettings: 'Profile',
   UserForm: 'Users', ClinicProfile: 'Setup', Services: 'Setup', Hours: 'Setup', Reminders: 'Setup', PaymentSetup: 'Setup',
+  Products: 'Inventory',
 };
 
 function useItems(role: Role): [string, Item[]][] {
@@ -38,6 +39,7 @@ function useItems(role: Role): [string, Item[]][] {
     { key: 'Billing', label: 'Billing', icon: 'wallet', tab: true, badge: verify },
     { key: 'CareMonitor', label: 'Due list', icon: 'bell' },
     { key: 'Documents', label: 'Documents', icon: 'file' },
+    { key: 'Inventory', label: 'Inventory', icon: 'box' },
   ]]];
   return [
     ['', [
@@ -48,6 +50,7 @@ function useItems(role: Role): [string, Item[]][] {
       { key: 'BillingList', label: 'Billing', icon: 'wallet', badge: verify },
       { key: 'CareMonitor', label: 'Due list', icon: 'bell' },
       { key: 'Documents', label: 'Documents', icon: 'file' },
+    { key: 'Inventory', label: 'Inventory', icon: 'box' },
       { key: 'Reports', label: 'Statistics', icon: 'chart', tab: true },
     ]],
     ['Administration', [
@@ -194,7 +197,7 @@ const sb = StyleSheet.create({
   labelOn: { color: sidebar.textActive, fontWeight: '600' },
   railItem: {
     alignItems: 'center', justifyContent: 'center',
-    gap: 4, paddingVertical: 8, borderRadius: 10, minHeight: 56,
+    gap: 1, paddingVertical: 3, borderRadius: 10, minHeight: 42,
   },
   railLabel: {
     fontFamily: FONT, fontSize: 10.5, fontWeight: '500',

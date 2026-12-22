@@ -102,7 +102,30 @@ export interface Settings {
 /** Money the clinic spends. Needed for the profit and loss statement. */
 export type ExpenseCategory = 'Medicines and vaccines' | 'Supplies' | 'Salaries' | 'Rent' | 'Utilities' | 'Equipment' | 'Marketing' | 'Other';
 export interface Expense { id: string; date: string; category: ExpenseCategory; amount: number; note: string; by: string }
+/**
+ * Clinic stock: medicines, vitamins, vaccines, supplies and food. `reorder` is the quantity at or below which an item
+ * counts as low. An item is also a product: pet owners see the ones shown to them on the Products page.
+ */
+export type StockCategory = 'Vaccine' | 'Medicine' | 'Vitamins' | 'Supply' | 'Food';
+export interface InventoryItem {
+  id: string; name: string; category: StockCategory; unit: string; qty: number; reorder: number; cost: number; updated: string;
+  /** Product details, all optional so items saved before products existed still load. */
+  brandId?: string; photo?: string; desc?: string;
+  /** Names a bundled sample picture used by the demo data (see data/photos). A chosen `photo` replaces it. */
+  sample?: string;
+  /** Selling price in pesos. Missing means owners are asked to check with the clinic. */
+  price?: number;
+  /** Shown on the pet owners' Products page. Missing means the category default (see utils/products). */
+  visible?: boolean;
+  /** Advertised in the banner at the top of the Products page (while owners can see it and it is in stock). */
+  featured?: boolean;
+}
+export interface Brand { id: string; name: string; logo?: string }
+/** One change to the stock of an item: positive when stock comes in, negative when it is used or removed. */
+export interface StockMove { id: string; itemId: string; date: string; change: number; note: string; by: string }
 export interface DB {
+  /** Missing in sessions saved before Inventory existed. */
+  inventory?: InventoryItem[]; stockLog?: StockMove[]; brands?: Brand[];
   /** Missing in sessions saved before Statistics existed. */
   expenses?: Expense[];
   clinic: Clinic; settings: Settings; users: User[]; owners: Owner[]; pets: Pet[]; visits: Visit[]; notes: ProgressNote[];

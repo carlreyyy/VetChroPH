@@ -163,6 +163,7 @@ export function Setup() {
           <Row icon="chat" title="Messages" sub={sel.unreadMsgs(db, user!) ? `${sel.unreadMsgs(db, user!)} unread` : 'All read'} onPress={go('Inbox')} />
           <Row icon="wallet" title="Billing and payment verification" onPress={go('BillingList')} />
           <Row icon="bell" title="Due and overdue follow-ups" onPress={go('CareMonitor')} />
+          <Row icon="box" title="Inventory" sub={`${(db.inventory || []).filter(i => i.qty <= i.reorder).length} items low or out of stock`} onPress={go('Inventory')} />
           <Row icon="info" title="Notifications" sub={unread ? `${unread} unread` : 'All read'} onPress={go('Notifications')} />
         </Group>
       </Section>

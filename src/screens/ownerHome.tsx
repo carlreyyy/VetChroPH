@@ -191,6 +191,7 @@ export function OwnerHome() {
         <Btn label={unread ? `Messages (${unread})` : 'Message'} icon="chat" kind="line" small onPress={() => tab('Messages')} />
         <Btn label="Call" icon="phone" kind="line" small onPress={() => callClinic(c.mobile)} />
         <Btn label="Directions" icon="nav" kind="line" small onPress={() => openDirections(c)} />
+        <Btn label="Products" icon="box" kind="line" small onPress={() => nav.navigate('Products')} />
       </View>
     </View>
   );
